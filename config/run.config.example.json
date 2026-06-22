@@ -1,0 +1,55 @@
+{
+  "label": "example",
+  "targetUrl": "https://example.com",
+  "pages": "auto",
+
+  "auth": {
+    "required": false,
+    "loginUrl": "https://example.com/login",
+    "loginSignals": ["Sign in", "/login", "password"]
+  },
+
+  "captureDir": "./capture",
+  "outDir": "./design-system",
+
+  "assetHosts": ["example.com", "assets.example.com"],
+  "skipPaths": ["/api", "/int", "/seg", "/analytics"],
+  "viewports": [
+    { "w": 1440, "h": 900 },
+    { "w": 768, "h": 1024 },
+    { "w": 390, "h": 844 }
+  ],
+
+  "captureMode": "auto",
+  "themeSelectors": "auto",
+  "themeOutputMap": { "light": ":root", "dark": ".dark" },
+
+  "framework": "tailwind-shadcn",
+  "scopeClass": "ds",
+  "namingStrategy": "preserve",
+  "tokenPrefix": "",
+
+  "fontRoleMap": {
+    "heading": { "source": "", "alt": "Space Grotesk" },
+    "sans": { "source": "", "alt": "Geist" },
+    "mono": { "source": "", "alt": "Geist Mono" }
+  },
+
+  "usageMode": "internal",
+
+  "provenance": { "capturedBy": "", "date": "" },
+
+  "_fieldDocs": {
+    "pages": "\"auto\" (use the map) or an explicit array of URLs to capture",
+    "captureMode": "auto | token-driven | utility-compiled | css-in-js | inline | mixed — set by classify-target.js; override to force a route",
+    "themeSelectors": "\"auto\" to detect (.theme.*, [data-theme], prefers-color-scheme, .dark) or an explicit array",
+    "themeOutputMap": "how detected themes map onto the emitted CSS (light=:root default, dark=.dark, etc.)",
+    "framework": "tailwind-shadcn | plain-css | css-modules | tokens-only — selects the bridge/output adapter in BUILD",
+    "scopeClass": "root class the component recipes are scoped under to avoid collisions",
+    "namingStrategy": "preserve (keep source token names) | prefix (tokenPrefix) | remap (rename; required when usageMode=shipping)",
+    "fontRoleMap": "source face per role (for documentation) + open alt to ship; commercial faces are never bundled",
+    "usageMode": "internal (faithful) | shipping (forces remap + accent-hue divergence for trade-dress safety)",
+    "assetHosts": "first-party hosts whose static assets get localized; everything else is left remote",
+    "skipPaths": "dynamic/analytics path prefixes on the target host to NOT localize"
+  }
+}

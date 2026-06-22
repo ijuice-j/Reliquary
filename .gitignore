@@ -1,0 +1,24 @@
+# Run configuration (copied from config/run.config.example.json, may hold target details)
+run.config.json
+
+# Capture scratch space (raw clone + the target's assets; large, never commit)
+capture/
+web-scraps/
+
+# Generated design-system output
+design-system/
+out/
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-error.log*
+package-lock.json
+pnpm-lock.yaml
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
