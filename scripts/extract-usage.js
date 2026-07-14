@@ -29,6 +29,7 @@
 //   <captureDir>/usage-data.json
 const fs = require("fs");
 const path = require("path");
+const { expect, done } = require("./lib/expect");
 
 // ---------- config ----------
 const cfgPath = path.resolve(process.argv[2] || "run.config.json");
@@ -110,19 +111,18 @@ const toksOf = (a) => a.split(/\s+/).filter(Boolean);
 // ---------- load pages ----------
 const pageFiles = fs.readdirSync(CAP).filter(f => /\.html$/i.test(f));
 if (!pageFiles.length) {
-  const empty = {
-    generatedAt: new Date().toISOString(),
-    captureDir: CAP, framework,
-    pages: [], warning: "No captured *.html found in captureDir — run capture first.",
-    typeTotal: {}, typeByTag: {}, variantClasses: {}, statusIntent: {},
-    controlHeights: { button: {}, input: {}, all: {} },
-    btnHeightType: {}, rawHeights: {}, squareBoxes: {},
-    radius: {}, spacingTop: {}, iconWidths: {},
-    perPage: {}, elementTotals: {}, shellElements: {}, dedupedTotals: {}, notObserved: [],
-  };
-  fs.writeFileSync(OUT, JSON.stringify(empty, null, 2));
-  console.warn("[extract-usage] no HTML in captureDir; wrote empty usage-data.json");
-  process.exit(0);
+  // Do NOT write an empty usage-data.json and exit 0. That bundle becomes facts.json — the
+  // ONLY ground truth the authoring and verifying agents are allowed to see. An empty one does
+  // not stop the pipeline; it makes every downstream claim vacuously unfalsifiable, and the
+  // verifier (which re-derives claims FROM facts.json) has nothing to catch anyone with. Fail.
+  console.error(
+    `\n[extract-usage] FAILED — no captured *.html in ${CAP}.\n\n` +
+    `Refusing to write an empty usage-data.json. It would flow into facts.json, which is the\n` +
+    `sole ground truth for every authoring and verify agent — and an empty fact bundle does not\n` +
+    `halt the pipeline, it silently disarms it: nothing can be contradicted, so nothing is\n` +
+    `caught. Run Phase 1 (capture) first.\n`
+  );
+  process.exit(1);
 }
 
 // ---------- accumulators ----------
@@ -323,3 +323,23 @@ console.log("  status/intent:", JSON.stringify(statusIntent));
 console.log("  shell elements (>= " + shellThreshold + " pages):", Object.keys(shellElements).length);
 console.log("  notObserved (n=0):", JSON.stringify(notObserved));
 console.log("  wrote", OUT);
+
+// ---- pages loaded, but nothing mined out of them = broken scan ---------------------------
+// notObserved[] is a legitimate and valuable output: a component the target genuinely never
+// exercises SHOULD be n=0 — that is precisely how authors are stopped from inventing recipes
+// for it. But an ENTIRELY empty mine, from HTML that definitely exists, is not "a plain
+// target". It is a broken DOM scan, and it hands the verifier a fact bundle with nothing to
+// check anyone against.
+console.log("\n[extract-usage] expectations:");
+expect(cfg, "usage.pages", nPages,
+  "No pages loaded despite *.html existing in captureDir — the page reader is broken.");
+expect(cfg, "usage.elementsSeen",
+  Object.values(elementTotals || {}).reduce((a, b) => a + (Number(b) || 0), 0),
+  "Zero elements of ANY kind (button/input/table/svg/...) across every captured page. Real " +
+  "app pages are never this empty. Either capture stored a login/error page instead of the " +
+  "app, or the DOM scan is broken. Every downstream count would be 0, every claim vacuously " +
+  "unfalsifiable, and the verifier would have nothing to contradict.");
+expect(cfg, "usage.typeClasses", Object.keys(typeTotal || {}).length,
+  "Zero type classes mined. The type scale underpins every typography claim; a zero here means " +
+  "the class scan found nothing and those docs would be authored from thin air.");
+done(cfg, "extract-usage");

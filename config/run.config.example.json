@@ -37,9 +37,12 @@
 
   "usageMode": "internal",
 
+  "allowZero": {},
+
   "provenance": { "capturedBy": "", "date": "" },
 
   "_fieldDocs": {
+    "allowZero": "Escape hatch for the fail-on-zero guards. Mined quantities that must be non-zero for the pipeline to MEAN anything (css.bytesParsed, classes.ruleCount, fonts.faceCount, usage.pages, usage.elementsSeen, usage.typeClasses, facts.sections, facts.tokenCount, facts.usagePages, tokens.count, tokens.themes, tokens.computedMerged, fonts.evidenceCount) now ABORT the script instead of warning. Some zeros are legitimate — a target on the system font stack really has no @font-face. Waive those by key, WITH A WRITTEN REASON: {\"fonts.faceCount\": \"system stack only; grepped capture/static/*.css by hand on 2026-07-14\"}. A reason, not a boolean, because waiving a guard should be a deliberate reviewable act — and every waiver is echoed on each run so it cannot rot silently. Do not waive to make a run go green; confirm the zero is real first.",
     "pages": "\"auto\" (use the map) or an explicit array of URLs to capture",
     "captureMode": "auto | token-driven | utility-compiled | css-in-js | inline | mixed — set by classify-target.js; override to force a route",
     "themeSelectors": "\"auto\" to detect (.theme.*, [data-theme], prefers-color-scheme, .dark) or an explicit array",

@@ -26,6 +26,7 @@
 const fs = require("fs");
 const path = require("path");
 const { loadConfig, require_, hostsOf } = require("./lib/config");
+const { expect, done } = require("./lib/expect");
 
 const { cfg, resolve } = loadConfig();
 const CAP = resolve(require_(cfg, "captureDir", "Where _fonts.json lives (from extract-tokens.js)."));
@@ -212,3 +213,67 @@ console.log("\n[classify-fonts] open-alternative role map (source → alt):");
 for (const [role, r] of Object.entries(roleMap)) console.log(`  ${role}: ${r.swap || "(set cfg.fontRoleMap." + role + ".alt)"}`);
 if (unmappedFamilies.length) console.log("[classify-fonts] detected families with NO role mapping:", unmappedFamilies.join(", "));
 console.log("\n[classify-fonts] wrote", outPath);
+
+// ---- second source of truth: fonts declared as --font-* TOKENS, not @font-face ----------
+// @font-face is not the only way a target names its faces. Cloudflare declares them as
+//   --font-sans: "Inter Variable", ...;   --font-mono: "Paper Mono", ...;
+// so a gate reading @font-face alone sees NOTHING and clears the target — while the
+// proprietary face (Paper Mono) sits right there in a token. Mine the token layer too, and
+// call out any family the @font-face pass never saw.
+const tokenFamilies = new Map(); // family -> the --font-* token that declared it
+for (const file of ["_tokens-base.json", "_tokens-merged.json", "computed-tokens.json"]) {
+  const p = path.join(CAP, file);
+  if (!fs.existsSync(p)) continue;
+  let data;
+  try { data = JSON.parse(fs.readFileSync(p, "utf8")); } catch { continue; }
+  for (const [tok, val] of Object.entries(data)) {
+    if (!/^--font(-|$)/.test(tok)) continue;
+    // value may be a raw string, or a { theme: value } map
+    const values = typeof val === "string"
+      ? [val]
+      : Object.values(val || {}).filter((v) => typeof v === "string");
+    for (const v of values) {
+      // the FIRST family in the stack is the real face; the rest is the system fallback chain
+      const first = String(v).split(",")[0].trim().replace(/^["']|["']$/g, "");
+      if (!first) continue;
+      if (/^(ui-|system-ui|-apple-system|sans-serif|serif|monospace|cursive|fantasy|inherit|initial|var\()/i.test(first)) continue;
+      if (!tokenFamilies.has(first)) tokenFamilies.set(first, tok);
+    }
+  }
+}
+
+const seenByFontFace = new Set(familyNames.map((f) => String(f).toLowerCase()));
+const tokenOnly = [...tokenFamilies].filter(([fam]) => !seenByFontFace.has(fam.toLowerCase()));
+
+if (tokenFamilies.size) {
+  console.log("\n[classify-fonts] families declared as --font-* TOKENS:");
+  for (const [fam, tok] of tokenFamilies) {
+    const known = seenByFontFace.has(fam.toLowerCase());
+    console.log(`  ${known ? "[also @font-face]" : "[TOKEN-ONLY]     "} ${fam}  ← ${tok}`);
+  }
+}
+if (tokenOnly.length) {
+  console.log(
+    "\n[classify-fonts] WARNING: the TOKEN-ONLY families above were never seen as an @font-face,\n" +
+    "  so the src-host triage says NOTHING about them. Verify each license by hand before\n" +
+    "  bundling, and set cfg.fontRoleMap.<role>.source/.alt so the build swaps in an open face."
+  );
+}
+
+out.tokenDeclaredFamilies = Object.fromEntries(tokenFamilies);
+out.tokenOnlyFamilies = tokenOnly.map(([fam]) => fam);
+fs.writeFileSync(outPath, JSON.stringify(out, null, 2), "utf8");
+
+// ---- a gate may not clear a target it has no evidence about -----------------------------
+// This is the whole point of the change. `@font-face: 0` was never "this target ships no
+// webfonts" — it was a broken CSS walker. The gate inspected an empty list, found no
+// commercial fonts in it, and reported PASS on a target that ships a proprietary typeface.
+// Absence of evidence is not evidence of absence.
+console.log("\n[classify-fonts] expectations:");
+expect(cfg, "fonts.evidenceCount", triaged.length + tokenFamilies.size,
+  "The licensing gate has ZERO font evidence — no @font-face rules AND no --font-* tokens. It " +
+  "cannot clear this target, because it has not inspected anything. Almost certainly the CSS " +
+  "walker is broken (see extract-tokens' fonts.faceCount). If the target genuinely uses only " +
+  "the system font stack, waive this — but grep capture/static/*.css for '@font-face' and " +
+  "'--font-' yourself and confirm it first.");
+done(cfg, "classify-fonts");

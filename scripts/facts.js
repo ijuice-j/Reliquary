@@ -27,6 +27,7 @@
 //   <captureDir>/facts.json
 const fs = require("fs");
 const path = require("path");
+const { expect, done } = require("./lib/expect");
 
 // ---------- config ----------
 const cfgPath = path.resolve(process.argv[2] || "run.config.json");
@@ -218,3 +219,23 @@ if (breakpointFacts) console.log("  breakpoints (px):", JSON.stringify(breakpoin
 if (iconFacts) console.log("  icons: unique", iconFacts.uniqueIcons, "of", iconFacts.totalSvgUses, "uses | sizes", JSON.stringify(iconFacts.standardSizesPx));
 if (chartFacts) console.log("  charts: tokens", chartFacts.chartTokenCount, "| palette", chartFacts.palette.length);
 console.log("  wrote", OUT);
+
+// ---- facts.json is the ONLY ground truth any agent is allowed to see ---------------------
+// Authoring agents write prose from it; the verifier re-derives every claim against it, with no
+// sight of the author's notes. That entire design rests on the bundle actually containing
+// something. An EMPTY facts.json does not stop the pipeline — it DISARMS it: no claim can be
+// contradicted, so the verifier catches nobody, and OBSERVED becomes decoration.
+//
+// Individual sections may legitimately be empty (charts, on a target with no charts — waive
+// that one). The bundle as a whole may not be.
+console.log("\n[facts] expectations:");
+expect(cfg, "facts.sections", present.length,
+  "facts.json has NO sections. It is the sole ground truth for every authoring and verify " +
+  "agent. Empty, it does not halt the run — it silently removes the pipeline's ability to catch " +
+  "a fabrication, because there is nothing left to contradict it with.");
+expect(cfg, "facts.tokenCount", (tokenFacts && tokenFacts.count) || 0,
+  "Zero tokens in the fact bundle — every colour and type claim in the docs becomes unverifiable.");
+expect(cfg, "facts.usagePages", (usageFacts && usageFacts.pageCount) || 0,
+  "Zero pages of usage evidence. Every OBSERVED(n=...) tag would be vacuous, and the verifier " +
+  "would have nothing to check them against.");
+done(cfg, "facts");
