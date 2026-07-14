@@ -42,7 +42,11 @@ export const meta = {
 // Config: args ARE the run config; fall back to run.config.json in cwd.
 // --------------------------------------------------------------------------
 function loadConfig() {
-  let cfg = (typeof args === 'object' && args) || {}
+  // The runner may hand `args` through as a JSON string rather than an object; parsing it
+  // here avoids a misleading "missing required config" abort on a config that was supplied.
+  let cfg = typeof args === 'string'
+    ? (() => { try { return JSON.parse(args) } catch (_) { return {} } })()
+    : ((typeof args === 'object' && args) || {})
   if (!cfg.outDir) {
     try {
       const fs = require('fs')

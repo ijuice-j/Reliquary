@@ -45,7 +45,12 @@ export const meta = {
 // reading run.config.json from cwd so the template also runs standalone.
 // --------------------------------------------------------------------------
 function loadConfig() {
-  let cfg = (typeof args === 'object' && args) || {}
+  // The runner may hand `args` through as a JSON *string* rather than an object.
+  // Treating that as "no config" silently drops a perfectly good config and aborts
+  // with a misleading "missing outDir/captureDir" — so parse it.
+  let cfg = typeof args === 'string'
+    ? (() => { try { return JSON.parse(args) } catch (_) { return {} } })()
+    : ((typeof args === 'object' && args) || {})
   if (!cfg.outDir || !cfg.targetUrl) {
     try {
       const fs = require('fs')

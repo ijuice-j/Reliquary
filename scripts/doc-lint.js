@@ -142,6 +142,16 @@ if (fs.existsSync(compDir)) {
 // config allowlist (placeholders, consumer bridge tokens, host-provided)
 for (const v of (Array.isArray(cfg.docLintAllowVars) ? cfg.docLintAllowVars : [])) tokenVocab.add(v);
 
+// cfg.docLintAllowHex — hexes the docs may quote as LITERALS.
+//
+// The hex check exists to stop agents hand-writing values. But a "source → token" mapping
+// table legitimately quotes the TARGET's raw value ("the source skeleton fills with #f3f4f6;
+// re-authored on --color-kumo-fill"), as does a deliberate don't-do-this example. Those are
+// transcriptions, not fabrications — and there was no way to say so, because hexVocab is
+// seeded from tokens.json alone. Allowlist them explicitly; verify each against the captured
+// CSS first, or you are just muting the guard.
+for (const h of (Array.isArray(cfg.docLintAllowHex) ? cfg.docLintAllowHex : [])) hexVocab.add(normHex(h));
+
 // ---------- facts.json → numeric value set ----------
 const factsCandidates = [
   rel(cfg.factsPath),

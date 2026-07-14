@@ -44,6 +44,9 @@ function parseDeclarations(body) {
   while (i < body.length) {
     const c = body[i];
     if (c === "/" && body[i + 1] === "*") { const e = body.indexOf("*/", i + 2); i = e < 0 ? body.length : e + 2; continue; }
+    // Escaped char outside a string (e.g. --tw-content:"\'\'"): consume both, so an escaped
+    // quote can never be mistaken for a string opener. Same desync bug as in walkRules.
+    if (c === "\\") { buf += body.slice(i, i + 2); i += 2; continue; }
     if (c === '"' || c === "'") { let j = i + 1; while (j < body.length) { if (body[j] === "\\") { j += 2; continue; } if (body[j] === c) { j++; break; } j++; } buf += body.slice(i, j); i = j; continue; }
     if (c === "(") depth++; else if (c === ")") depth--;
     if (c === ";" && depth === 0) { segs.push(buf); buf = ""; i++; continue; }
@@ -76,6 +79,12 @@ function walkRules(css, visit) {
   while (i < n) {
     const c = css[i];
     if (c === "/" && css[i + 1] === "*") { const e = css.indexOf("*/", i + 2); buf += css.slice(i, e < 0 ? n : e + 2); i = e < 0 ? n : e + 2; continue; }
+    // A backslash escape OUTSIDE a string. Tailwind arbitrary-value class names are full of
+    // these: `.shadow-\[...theme\(\"colors\.neutral\.50\"\)\]` — that `\"` is an escaped
+    // literal in a SELECTOR, not a string delimiter. Without this, the next branch opens a
+    // string on it and scans thousands of chars for a closing quote, swallowing entire rule
+    // blocks (this is what hid every @font-face and left the font/IP gate with nothing to check).
+    if (c === "\\") { buf += css.slice(i, i + 2); i += 2; continue; }
     if (c === '"' || c === "'") { let j = i + 1; while (j < n) { if (css[j] === "\\") { j += 2; continue; } if (css[j] === c) { j++; break; } j++; } buf += css.slice(i, j); i = j; continue; }
     if (c === "{") {
       const prelude = buf.trim(); buf = "";
