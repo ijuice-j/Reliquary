@@ -87,15 +87,34 @@ if (fs.existsSync(computedPath)) {
       if (!tok.startsWith("--")) continue;
       if (val && typeof val === "object" && !Array.isArray(val)) computedMerged[tok] = val;
     }
+    // Whether computed values FILL GAPS or WIN OUTRIGHT depends on the route.
+    //
+    // classify-target.js sets computedStyleMandatory on non-token-driven targets, where
+    // SKILL.md is explicit that the computed pass is the PRIMARY token source. Letting raw
+    // CSS win there contradicts that doctrine and actively corrupts the table: a target
+    // compiled by LightningCSS emits `light-dark()` as
+    //   --tok: var(--lightningcss-light, <light>) var(--lightningcss-dark, <dark>);
+    // i.e. BOTH values concatenated, switched by making one side collapse to nothing. As a
+    // token value that is garbage — and it drags in --lightningcss-* refs that nothing
+    // defines, so verify-refs fails on dangling vars. The resolved value is the only usable
+    // one. When the route says computed is primary, computed wins.
+    let classification = null;
+    try { classification = JSON.parse(fs.readFileSync(path.join(captureDir, "classification.json"), "utf8")); } catch { /* optional */ }
+    const computedWins = !!(classification && classification.computedStyleMandatory);
+
     const before = Object.keys(merged).length;
+    let overridden = 0;
     for (const [tok, themeMap] of Object.entries(computedMerged)) {
       merged[tok] = merged[tok] || {};
       for (const [theme, value] of Object.entries(themeMap)) {
-        if (merged[tok][theme] == null && value != null) merged[tok][theme] = value;
+        if (value == null) continue;
+        if (merged[tok][theme] == null) { merged[tok][theme] = value; continue; }
+        if (computedWins && merged[tok][theme] !== value) { merged[tok][theme] = value; overridden++; }
       }
     }
     console.log(`[gen-tokens] merged computed-tokens.json: ` +
-      `${Object.keys(computedMerged).length} resolved tokens (table ${before} → ${Object.keys(merged).length}).`);
+      `${Object.keys(computedMerged).length} resolved tokens (table ${before} → ${Object.keys(merged).length})` +
+      (computedWins ? `; route=${classification.route} → computed is PRIMARY, overrode ${overridden} raw value(s).` : `.`));
   } catch (e) {
     console.warn(`[gen-tokens] could not parse computed-tokens.json (${e.message}); ignoring.`);
   }
