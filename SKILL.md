@@ -41,6 +41,47 @@ an independent skeptic against the raw data.** LLMs synthesize well and transcri
 terribly. Never let an agent hand-write hex values, counts, or token names — generate
 `facts.json` deterministically and make the verifier re-derive every claim from it.
 
+## A zero result is a HARD FAILURE (the other half of the split)
+
+The determinism split catches **agents** who fabricate. It was blind to **scripts** that come
+up empty — and that blind spot is more dangerous, because an empty result doesn't crash. It
+sails through every gate.
+
+The first real end-to-end run made this concrete. An escape-handling bug in the CSS walker made
+`@font-face` come back as **0**. Phase 6's licensing gate dutifully inspected that empty list,
+found no commercial fonts in it, and reported **PASS** — on a target shipping a proprietary
+typeface. The gate wasn't wrong. It had nothing to be wrong *about*. **A guardrail that
+silently inspects nothing is worse than no guardrail, because it manufactures confidence.**
+
+So the extractors now **abort** when a load-bearing quantity is zero (`scripts/lib/expect.js`):
+
+| script | must be non-zero |
+|:--|:--|
+| `extract-tokens` | `css.bytesParsed`, `classes.ruleCount`, `fonts.faceCount` |
+| `extract-usage` | `usage.pages`, `usage.elementsSeen`, `usage.typeClasses` |
+| `facts` | `facts.sections`, `facts.tokenCount`, `facts.usagePages` |
+| `gen-tokens` | `tokens.count`, `tokens.themes`, `tokens.computedMerged`¹ |
+| `classify-fonts` | `fonts.evidenceCount` (`@font-face` **plus** `--font-*` tokens) |
+
+¹ only when `classification.computedStyleMandatory` — i.e. when the computed pass is the
+*primary* source, contributing zero means the token layer got built on the weaker one.
+
+**Some zeros are legitimate** — a target on the system font stack really has no `@font-face`;
+`notObserved[]` being non-empty is a *feature*, not a failure. Waive those explicitly, and the
+waiver requires a **written reason**, not a boolean, so it stays reviewable:
+
+```json
+"allowZero": {
+  "fonts.faceCount": "system stack only — grepped capture/static/*.css by hand on 2026-07-14"
+}
+```
+
+Every waiver is echoed on each run, so it can't rot quietly. **Do not waive a check to make a
+run go green.** Confirm the zero is real first — the whole point is that a `PASS` from a gate
+that inspected nothing is the most dangerous output this pipeline can produce.
+
+Regression tests: `node test/run-tests.js`.
+
 ## Phase DAG (each gate must pass before the next phase)
 
 ```

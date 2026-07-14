@@ -32,6 +32,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { expect, done } = require("./lib/expect");
 
 // ---- config ---------------------------------------------------------------
 const cfgPath = path.resolve(process.argv[2] || "run.config.json");
@@ -77,6 +78,10 @@ const classes = fs.existsSync(classesPath) ? JSON.parse(fs.readFileSync(classesP
 // ground truth and FILL IN gaps / missing themes — never silently overwrite an
 // already-present raw value (raw CSS authoring intent wins when both exist).
 let computedMerged = {};
+// Hoisted: the end-of-run expectations need these, and they were previously scoped inside the
+// try{} below — so a zero computed merge on a computed-primary route could not be asserted on.
+let classification = null;
+let computedWins = false;
 if (fs.existsSync(computedPath)) {
   try {
     const raw = JSON.parse(fs.readFileSync(computedPath, "utf8"));
@@ -98,9 +103,8 @@ if (fs.existsSync(computedPath)) {
     // token value that is garbage — and it drags in --lightningcss-* refs that nothing
     // defines, so verify-refs fails on dangling vars. The resolved value is the only usable
     // one. When the route says computed is primary, computed wins.
-    let classification = null;
     try { classification = JSON.parse(fs.readFileSync(path.join(captureDir, "classification.json"), "utf8")); } catch { /* optional */ }
-    const computedWins = !!(classification && classification.computedStyleMandatory);
+    computedWins = !!(classification && classification.computedStyleMandatory);
 
     const before = Object.keys(merged).length;
     let overridden = 0;
@@ -309,3 +313,25 @@ console.log(`[gen-tokens] typography.css: ${typeRules.length} type-* classes, ro
 console.log(`[gen-tokens] tokens.json   : written (naming: ${namingStrategy})`);
 if (typeRules.length) console.log(`[gen-tokens] type classes : ${typeRules.map(r => r.sel).join(", ")}`);
 console.log(`[gen-tokens] output → ${path.join(outDir, "tokens")}/{colors,typography}.css, ${path.join(outDir, "tokens.json")}`);
+
+// ---- the token layer IS the deliverable; it may not be empty -----------------------------
+// Emitting a documented "stub" colors.css and exiting 0 is how 533 resolved tokens got
+// silently discarded on the first run (the computed-tokens.json shape mismatch): the build
+// carried on, agents authored recipes against a token layer that did not exist, and every gate
+// downstream had nothing to verify against.
+console.log("\n[gen-tokens] expectations:");
+expect(cfg, "tokens.count", names.length,
+  "The generated token layer is EMPTY. This is the deliverable — everything downstream " +
+  "references it. Do not proceed with a stub: check that Phase 2 parsed CSS at all, and that " +
+  "computed-tokens.json is the pivoted { \"--token\": { theme: value } } map gen-tokens expects " +
+  "(the Phase 2b recipe describes an ARRAY, which this script silently ignores).");
+expect(cfg, "tokens.themes", orderedThemes.length,
+  "No themes were emitted. Even a single-theme target must yield :root. Check cfg.themeOutputMap.");
+if (computedWins) {
+  expect(cfg, "tokens.computedMerged", Object.keys(computedMerged).length,
+    `classification.route=${(classification && classification.route) || "?"} means the computed-style ` +
+    "pass is the PRIMARY token source — and it contributed ZERO tokens. The raw-CSS values on a " +
+    "utility-compiled target are sparse by definition, so the token layer is now built on the " +
+    "weaker source. Re-run Phase 2b and confirm computed-tokens.json is the pivoted map, not an array.");
+}
+done(cfg, "gen-tokens");

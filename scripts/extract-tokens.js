@@ -33,6 +33,7 @@
 const fs = require("fs");
 const path = require("path");
 const { walkRules, collectVarSelectors, fontFaces, classDeclMap } = require("./lib/css-parse");
+const { expect, done } = require("./lib/expect");
 
 // ---- config loading -------------------------------------------------------
 const cfgPath = path.resolve(process.argv[2] || "run.config.json");
@@ -288,3 +289,24 @@ if (Object.keys(merged).length < 8) {
   console.warn("  PRIMARY source of token values; raw-CSS extraction will be sparse.");
 }
 console.log(`\n[extract-tokens] wrote: ${Object.values(outFiles).map(p => path.basename(p)).join(", ")} → ${captureDir}`);
+
+// ---- a zero here is a broken parser, not an empty target ------------------
+// A SPARSE token table is legitimate (utility-compiled targets keep their values in classes).
+// But zero CSS parsed at all, or zero class rules, means the walker shattered — which is
+// exactly how the escaped-quote bug hid every @font-face and left the licensing gate with an
+// empty list to approve.
+console.log("\n[extract-tokens] expectations:");
+expect(cfg, "css.bytesParsed", css.length,
+  "No CSS was parsed at all. Either captureDir holds no stylesheets (re-run Phase 1) or the " +
+  "file discovery is filtering everything out (check cfg.skipPaths).");
+expect(cfg, "classes.ruleCount", classRules.length,
+  "Zero class rules parsed from non-empty CSS. The CSS walker is shattering — this is the " +
+  "signature of the escaped-quote desync (a `\\\"` inside a selector opening a phantom string " +
+  "and swallowing thousands of chars). Do NOT proceed: every downstream count is undercounted.");
+expect(cfg, "fonts.faceCount", fonts.length,
+  "Zero @font-face rules. If the target really does ship webfonts, the walker is broken — and " +
+  "this exact zero is what let the Phase 6 licensing gate inspect an EMPTY LIST, find no " +
+  "commercial fonts in it, and report PASS on a proprietary typeface. If the target genuinely " +
+  "uses only system fonts, waive it (and note that fonts declared via --font-* tokens rather " +
+  "than @font-face still need checking by hand).");
+done(cfg, "extract-tokens");
